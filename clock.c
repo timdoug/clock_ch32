@@ -22,7 +22,7 @@
 #define PPS_PIN  1  // PC1
 
 // ============= Timing Configuration =============
-#define MAIN_LOOP_DELAY_MS    20
+#define MAIN_LOOP_DELAY_MS    1
 
 // ============= Global State Variables =============
 uint8_t hours = 12;
@@ -272,25 +272,30 @@ int main(void) {
     tm1638_update_clock_display();
 
     // Main loop
+    uint8_t button_poll_counter = 0;
     while(1) {
-        // Read buttons
-        uint8_t buttons = tm1638_read_buttons();
+        // Read buttons every 10ms instead of every 1ms to reduce unnecessary I/O
+        button_poll_counter++;
+        if(button_poll_counter >= 10) {
+            button_poll_counter = 0;
+            uint8_t buttons = tm1638_read_buttons();
 
-        // Process button presses
-        if(buttons != last_buttons) {
-            if(buttons) {
-                process_buttons(buttons);
-                tm1638_update_clock_display();
-                button_hold_counter = 0;
-            }
-            last_buttons = buttons;
-        } else if(buttons) {
-            // Button held - repeat action
-            button_hold_counter++;
-            if(button_hold_counter > 25) {  // 500ms delay
-                if((button_hold_counter % 5) == 0) {  // Repeat every 100ms
+            // Process button presses
+            if(buttons != last_buttons) {
+                if(buttons) {
                     process_buttons(buttons);
                     tm1638_update_clock_display();
+                    button_hold_counter = 0;
+                }
+                last_buttons = buttons;
+            } else if(buttons) {
+                // Button held - repeat action
+                button_hold_counter++;
+                if(button_hold_counter > 50) {  // 500ms delay (50 * 10ms)
+                    if((button_hold_counter % 10) == 0) {  // Repeat every 100ms (10 * 10ms)
+                        process_buttons(buttons);
+                        tm1638_update_clock_display();
+                    }
                 }
             }
         }

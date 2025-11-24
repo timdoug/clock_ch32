@@ -207,9 +207,21 @@ void tm1638_update_clock_display(void) {
     display_buffer[12] = digit_segments[seconds / 10];
     display_buffer[14] = digit_segments[seconds % 10];
 
-    // LED addresses (odd bytes) - all off
+    // LED addresses (odd bytes) - bouncing light effect
+    // Create a continuous bouncing pattern: 0->1->...->7->6->...->1->0 (14 step cycle)
+    // Uses total elapsed seconds to continue across minute and hour boundaries
+    uint8_t led_pos;
+    uint32_t total_seconds = (uint32_t)hours * 3600 + minutes * 60 + seconds;
+    uint8_t cycle_pos = total_seconds % 14;
+    if(cycle_pos < 7) {
+        led_pos = cycle_pos;  // Moving right (0->6)
+    } else {
+        led_pos = 14 - cycle_pos;  // Moving left (7->1)
+    }
+
+    // Turn off all LEDs first, then turn on the active one
     for(i = 0; i < 8; i++) {
-        display_buffer[i*2 + 1] = 0x00;
+        display_buffer[i*2 + 1] = (i == led_pos) ? 0x01 : 0x00;
     }
 
     // Send all data

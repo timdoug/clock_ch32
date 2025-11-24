@@ -1,0 +1,35 @@
+# Build outputs
+*.elf
+*.bin
+*.hex
+*.lst
+*.map
+*.dasm
+*.o
+*.d
+
+# CH32 specific
+generated__.ld
+
+# Backup files
+*.bak
+*~
+*.swp
+*.swo
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# IDE specific
+.vscode/
+.idea/
+*.code-workspace
+
+# Debug files
+*.log
+openocd.cfg
+
+# Temporary files
+*.tmp
+*.temp

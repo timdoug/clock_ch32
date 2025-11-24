@@ -199,10 +199,10 @@ void tm1638_update_clock_display(void) {
     // Positions: 0=H1, 1=H2, 2=space, 3=M1, 4=M2, 5=space, 6=S1, 7=S2
 
     display_buffer[0] = digit_segments[hours / 10];
-    display_buffer[2] = digit_segments[hours % 10] | 0x80;  // Add decimal point
+    display_buffer[2] = digit_segments[hours % 10];
     display_buffer[4] = 0x00;  // Space
     display_buffer[6] = digit_segments[minutes / 10];
-    display_buffer[8] = digit_segments[minutes % 10] | 0x80;  // Add decimal point
+    display_buffer[8] = digit_segments[minutes % 10];
     display_buffer[10] = 0x00;  // Space
     display_buffer[12] = digit_segments[seconds / 10];
     display_buffer[14] = digit_segments[seconds % 10];

@@ -1,11 +1,12 @@
 #include "ch32fun.h"
 
 /*=============================================================================
- * TM1638 Clock Display - Shows HH:MM:SS time
+ * TM1638 Clock Display - Shows HH:MM:SS time with GPS 1PPS sync
  *
  * Hardware connections:
  *   - TM1638 Module: PD0 (CLK), PD3 (DIO), PD2 (STB)
- *   - Button mapping: SW1-SW4 decrease H/M/S, SW5-SW8 increase H/M/S
+ *   - GPS 1PPS: PC1 (rising edge interrupt)
+ *   - Button mapping: SW1/2 hours, SW4/5 minutes, SW7/8 seconds
  *===========================================================================*/
 
 // ============= TM1638 Configuration =============
@@ -17,15 +18,17 @@
 #define TM1638_CMD_DISPLAY  0x80
 #define TM1638_CMD_ADDRESS  0xC0
 
+// ============= GPS 1PPS Configuration =============
+#define PPS_PIN  1  // PC1
+
 // ============= Timing Configuration =============
 #define MAIN_LOOP_DELAY_MS    20
-#define TICKS_PER_SECOND      50  // 1000ms / 20ms
 
 // ============= Global State Variables =============
 uint8_t hours = 12;
 uint8_t minutes = 0;
 uint8_t seconds = 0;
-uint32_t tick_counter = 0;
+volatile uint8_t pps_flag = 0;
 uint8_t last_buttons = 0;
 uint32_t button_hold_counter = 0;
 uint8_t display_buffer[16];
@@ -65,6 +68,37 @@ void delay_ms(uint32_t ms) {
     }
 }
 
+// GPS 1PPS interrupt handler
+void EXTI7_0_IRQHandler(void) __attribute__((interrupt));
+void EXTI7_0_IRQHandler(void) {
+    if(EXTI->INTFR & (1 << PPS_PIN)) {
+        EXTI->INTFR = (1 << PPS_PIN);  // Clear interrupt flag
+        pps_flag = 1;
+    }
+}
+
+// Initialize GPS 1PPS input with interrupt
+void pps_init(void) {
+    // Enable GPIOC and AFIO clocks
+    RCC->APB2PCENR |= RCC_APB2Periph_GPIOC | RCC_APB2Periph_AFIO;
+
+    // Configure PC1 as input with pull-down
+    GPIOC->CFGLR &= ~(0xF << (PPS_PIN * 4));
+    GPIOC->CFGLR |= (GPIO_CFGLR_IN_PUPD << (PPS_PIN * 4));
+    GPIOC->BCR = (1 << PPS_PIN);  // Pull-down
+
+    // Configure EXTI1 for PC1
+    AFIO->EXTICR = (AFIO->EXTICR & ~(0x3 << (PPS_PIN * 2))) | (0x2 << (PPS_PIN * 2));  // Port C
+
+    // Configure EXTI for rising edge
+    EXTI->INTENR |= (1 << PPS_PIN);   // Enable interrupt
+    EXTI->RTENR |= (1 << PPS_PIN);    // Rising edge trigger
+    EXTI->FTENR &= ~(1 << PPS_PIN);   // Disable falling edge
+
+    // Enable EXTI interrupt in NVIC
+    NVIC_EnableIRQ(EXTI7_0_IRQn);
+}
+
 // TM1638 functions
 void tm1638_init(void) {
     RCC->APB2PCENR |= RCC_APB2Periph_GPIOD;
@@ -81,7 +115,7 @@ void tm1638_init(void) {
 
     // Configure display
     tm1638_send_command(TM1638_CMD_DATA | 0x00);  // Normal mode, auto address
-    tm1638_send_command(TM1638_CMD_DISPLAY | 0x0F); // Display on, max brightness
+    tm1638_send_command(TM1638_CMD_DISPLAY | 0x0A); // Display on, medium brightness
     tm1638_clear_display();
 }
 
@@ -221,6 +255,7 @@ int main(void) {
     SystemInit();
     delay_us(10000);
 
+    pps_init();
     tm1638_init();
     tm1638_update_clock_display();
 
@@ -233,6 +268,7 @@ int main(void) {
         if(buttons != last_buttons) {
             if(buttons) {
                 process_buttons(buttons);
+                tm1638_update_clock_display();
                 button_hold_counter = 0;
             }
             last_buttons = buttons;
@@ -242,14 +278,14 @@ int main(void) {
             if(button_hold_counter > 25) {  // 500ms delay
                 if((button_hold_counter % 5) == 0) {  // Repeat every 100ms
                     process_buttons(buttons);
+                    tm1638_update_clock_display();
                 }
             }
         }
 
-        // Update time
-        tick_counter++;
-        if(tick_counter >= TICKS_PER_SECOND) {
-            tick_counter = 0;
+        // Check for 1PPS pulse
+        if(pps_flag) {
+            pps_flag = 0;
             seconds++;
             if(seconds >= 60) {
                 seconds = 0;
@@ -262,10 +298,9 @@ int main(void) {
                     }
                 }
             }
+            // Update display on each second
+            tm1638_update_clock_display();
         }
-
-        // Update display
-        tm1638_update_clock_display();
 
         delay_ms(MAIN_LOOP_DELAY_MS);
     }

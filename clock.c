@@ -6,7 +6,7 @@
  * Hardware connections:
  *   - TM1638 Module: PD0 (CLK), PD3 (DIO), PD2 (STB)
  *   - GPS 1PPS: PC1 (rising edge interrupt)
- *   - Button mapping: SW1/2 hours, SW4/5 minutes, SW7/8 seconds
+ *   - Button mapping: SW1/2 hours, SW3/6 brightness, SW4/5 minutes, SW7/8 seconds
  *===========================================================================*/
 
 // ============= TM1638 Configuration =============
@@ -32,6 +32,7 @@ volatile uint8_t pps_flag = 0;
 uint8_t last_buttons = 0;
 uint32_t button_hold_counter = 0;
 uint8_t display_buffer[16];
+uint8_t brightness = 2;  // 0-7, where 0 is dimmest
 
 // ============= Function Prototypes =============
 void tm1638_send_command(uint8_t cmd);
@@ -39,6 +40,7 @@ void tm1638_clear_display(void);
 void tm1638_send_byte(uint8_t data);
 uint8_t tm1638_read_byte(void);
 void tm1638_update_clock_display(void);
+void tm1638_set_brightness(uint8_t level);
 
 // 7-segment digit patterns (0-9)
 const uint8_t digit_segments[] = {
@@ -115,7 +117,7 @@ void tm1638_init(void) {
 
     // Configure display
     tm1638_send_command(TM1638_CMD_DATA | 0x00);  // Normal mode, auto address
-    tm1638_send_command(TM1638_CMD_DISPLAY | 0x0A); // Display on, medium brightness
+    tm1638_set_brightness(brightness);
     tm1638_clear_display();
 }
 
@@ -164,6 +166,12 @@ void tm1638_send_command(uint8_t cmd) {
     GPIOD->BCR = (1 << TM1638_STB_PIN);
     tm1638_send_byte(cmd);
     GPIOD->BSHR = (1 << TM1638_STB_PIN);
+}
+
+void tm1638_set_brightness(uint8_t level) {
+    if(level > 7) level = 7;
+    brightness = level;
+    tm1638_send_command(TM1638_CMD_DISPLAY | 0x08 | brightness);
 }
 
 void tm1638_clear_display(void) {
@@ -236,8 +244,8 @@ void tm1638_update_clock_display(void) {
 void process_buttons(uint8_t buttons) {
     // Button mapping:
     // SW1 (0x01): hours -1     SW2 (0x04): hours +1
-    // SW3 (0x10): nothing      SW4 (0x40): minutes -1
-    // SW5 (0x02): minutes +1   SW6 (0x08): nothing
+    // SW3 (0x10): brightness - SW4 (0x40): minutes -1
+    // SW5 (0x02): minutes +1   SW6 (0x08): brightness +
     // SW7 (0x20): seconds -1   SW8 (0x80): seconds +1
 
     if(buttons & 0x01) {  // SW1: hours -1
@@ -247,12 +255,18 @@ void process_buttons(uint8_t buttons) {
     if(buttons & 0x04) {  // SW2: hours +1
         hours = (hours + 1) % 24;
     }
+    if(buttons & 0x10) {  // SW3: brightness -
+        if(brightness > 0) tm1638_set_brightness(brightness - 1);
+    }
     if(buttons & 0x40) {  // SW4: minutes -1
         if(minutes > 0) minutes--;
         else minutes = 59;
     }
     if(buttons & 0x02) {  // SW5: minutes +1
         minutes = (minutes + 1) % 60;
+    }
+    if(buttons & 0x08) {  // SW6: brightness +
+        if(brightness < 7) tm1638_set_brightness(brightness + 1);
     }
     if(buttons & 0x20) {  // SW7: seconds -1
         if(seconds > 0) seconds--;

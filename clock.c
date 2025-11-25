@@ -28,7 +28,7 @@
 uint8_t hours = 12;
 uint8_t minutes = 0;
 uint8_t seconds = 0;
-volatile uint8_t pps_flag = 0;
+volatile uint8_t pps_count = 0;
 uint8_t last_buttons = 0;
 uint32_t button_hold_counter = 0;
 uint8_t display_buffer[16];
@@ -75,7 +75,7 @@ void EXTI7_0_IRQHandler(void) __attribute__((interrupt));
 void EXTI7_0_IRQHandler(void) {
     if(EXTI->INTFR & (1 << PPS_PIN)) {
         EXTI->INTFR = (1 << PPS_PIN);  // Clear interrupt flag
-        pps_flag = 1;
+        pps_count++;
     }
 }
 
@@ -314,22 +314,27 @@ int main(void) {
             }
         }
 
-        // Check for 1PPS pulse
-        if(pps_flag) {
-            pps_flag = 0;
-            seconds++;
-            if(seconds >= 60) {
-                seconds = 0;
-                minutes++;
-                if(minutes >= 60) {
-                    minutes = 0;
-                    hours++;
-                    if(hours >= 24) {
-                        hours = 0;
+        // Check for 1PPS pulse(s) with IRQ protection
+        __disable_irq();
+        uint8_t pending = pps_count;
+        pps_count = 0;
+        __enable_irq();
+
+        if(pending) {
+            while(pending--) {
+                seconds++;
+                if(seconds >= 60) {
+                    seconds = 0;
+                    minutes++;
+                    if(minutes >= 60) {
+                        minutes = 0;
+                        hours++;
+                        if(hours >= 24) {
+                            hours = 0;
+                        }
                     }
                 }
             }
-            // Update display on each second
             tm1638_update_clock_display();
         }
 

@@ -6,23 +6,23 @@
  * Hardware connections:
  *   - TM1638 Module: PD0 (CLK), PD3 (DIO), PD2 (STB)
  *   - 1PPS: PC1 (rising edge interrupt)
- *   - Button mapping: SW1/2 hours, SW3/6 brightness, SW4/5 minutes, SW7/8 seconds
+ *   - Buttons: SW1/2 hours, SW3/6 brightness, SW4/5 mins, SW7/8 secs
  *===========================================================================*/
 
 // ============= TM1638 Configuration =============
-#define TM1638_CLK_PIN  0
-#define TM1638_DIO_PIN  3
-#define TM1638_STB_PIN  2
+#define TM1638_CLK_PIN      0
+#define TM1638_DIO_PIN      3
+#define TM1638_STB_PIN      2
 #define TM1638_CLK_DELAY_US 5
 #define TM1638_CMD_DATA     0x40
 #define TM1638_CMD_DISPLAY  0x80
 #define TM1638_CMD_ADDRESS  0xC0
 
 // ============= 1PPS Configuration =============
-#define PPS_PIN  1  // PC1
+#define PPS_PIN 1  // PC1
 
 // ============= Timing Configuration =============
-#define MAIN_LOOP_DELAY_MS    1
+#define MAIN_LOOP_DELAY_MS  1
 
 // ============= Global State Variables =============
 uint8_t hours = 12;
@@ -62,13 +62,13 @@ const uint8_t digit_segments[] = {
 // Delay functions
 void delay_us(uint32_t us) {
     uint32_t i;
-    for(i = 0; i < us * 8; i++) {
+    for (i = 0; i < us * 8; i++) {
         __asm__("nop");
     }
 }
 
 void delay_ms(uint32_t ms) {
-    while(ms--) {
+    while (ms--) {
         delay_us(1000);
     }
 }
@@ -76,7 +76,7 @@ void delay_ms(uint32_t ms) {
 // 1PPS interrupt handler
 void EXTI7_0_IRQHandler(void) __attribute__((interrupt));
 void EXTI7_0_IRQHandler(void) {
-    if(EXTI->INTFR & (1 << PPS_PIN)) {
+    if (EXTI->INTFR & (1 << PPS_PIN)) {
         EXTI->INTFR = (1 << PPS_PIN);  // Clear interrupt flag
         pps_count++;
     }
@@ -92,8 +92,9 @@ void pps_init(void) {
     GPIOC->CFGLR |= (GPIO_CFGLR_IN_PUPD << (PPS_PIN * 4));
     GPIOC->BCR = (1 << PPS_PIN);  // Pull-down
 
-    // Configure EXTI1 for PC1
-    AFIO->EXTICR = (AFIO->EXTICR & ~(0x3 << (PPS_PIN * 2))) | (0x2 << (PPS_PIN * 2));  // Port C
+    // Configure EXTI1 for PC1 (Port C)
+    AFIO->EXTICR = (AFIO->EXTICR & ~(0x3 << (PPS_PIN * 2))) |
+                   (0x2 << (PPS_PIN * 2));
 
     // Configure EXTI for rising edge
     EXTI->INTENR |= (1 << PPS_PIN);   // Enable interrupt
@@ -109,7 +110,9 @@ void tm1638_init(void) {
     RCC->APB2PCENR |= RCC_APB2Periph_GPIOD;
 
     // Configure pins as outputs
-    GPIOD->CFGLR &= ~(0xF << (TM1638_CLK_PIN*4) | 0xF << (TM1638_DIO_PIN*4) | 0xF << (TM1638_STB_PIN*4));
+    GPIOD->CFGLR &= ~(0xF << (TM1638_CLK_PIN*4) |
+                      0xF << (TM1638_DIO_PIN*4) |
+                      0xF << (TM1638_STB_PIN*4));
     GPIOD->CFGLR |= (GPIO_CFGLR_OUT_10Mhz_PP << (TM1638_CLK_PIN*4)) |
                     (GPIO_CFGLR_OUT_10Mhz_PP << (TM1638_DIO_PIN*4)) |
                     (GPIO_CFGLR_OUT_10Mhz_PP << (TM1638_STB_PIN*4));
@@ -126,9 +129,9 @@ void tm1638_init(void) {
 
 void tm1638_send_byte(uint8_t data) {
     uint8_t i;
-    for(i = 0; i < 8; i++) {
+    for (i = 0; i < 8; i++) {
         GPIOD->BCR = (1 << TM1638_CLK_PIN);
-        if(data & 0x01) {
+        if (data & 0x01) {
             GPIOD->BSHR = (1 << TM1638_DIO_PIN);
         } else {
             GPIOD->BCR = (1 << TM1638_DIO_PIN);
@@ -147,11 +150,11 @@ uint8_t tm1638_read_byte(void) {
     GPIOD->CFGLR &= ~(0xF << (TM1638_DIO_PIN*4));
     GPIOD->CFGLR |= (GPIO_CFGLR_IN_FLOAT << (TM1638_DIO_PIN*4));
 
-    for(i = 0; i < 8; i++) {
+    for (i = 0; i < 8; i++) {
         GPIOD->BCR = (1 << TM1638_CLK_PIN);
         delay_us(TM1638_CLK_DELAY_US);
         data >>= 1;
-        if(GPIOD->INDR & (1 << TM1638_DIO_PIN)) {
+        if (GPIOD->INDR & (1 << TM1638_DIO_PIN)) {
             data |= 0x80;
         }
         GPIOD->BSHR = (1 << TM1638_CLK_PIN);
@@ -172,7 +175,9 @@ void tm1638_send_command(uint8_t cmd) {
 }
 
 void tm1638_set_brightness(uint8_t level) {
-    if(level > 7) level = 7;
+    if (level > 7) {
+        level = 7;
+    }
     brightness = level;
     tm1638_send_command(TM1638_CMD_DISPLAY | 0x08 | brightness);
 }
@@ -181,7 +186,7 @@ void tm1638_clear_display(void) {
     uint8_t i;
     GPIOD->BCR = (1 << TM1638_STB_PIN);
     tm1638_send_byte(TM1638_CMD_ADDRESS);
-    for(i = 0; i < 16; i++) {
+    for (i = 0; i < 16; i++) {
         tm1638_send_byte(0x00);
     }
     GPIOD->BSHR = (1 << TM1638_STB_PIN);
@@ -193,10 +198,14 @@ uint8_t tm1638_read_buttons(void) {
     GPIOD->BCR = (1 << TM1638_STB_PIN);
     tm1638_send_byte(0x42);  // Read key scan data
 
-    for(i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++) {
         uint8_t keys = tm1638_read_byte();
-        if(keys & 0x01) buttons |= (1 << (i*2));
-        if(keys & 0x10) buttons |= (1 << (i*2 + 1));
+        if (keys & 0x01) {
+            buttons |= (1 << (i*2));
+        }
+        if (keys & 0x10) {
+            buttons |= (1 << (i*2 + 1));
+        }
     }
 
     GPIOD->BSHR = (1 << TM1638_STB_PIN);
@@ -219,14 +228,14 @@ void tm1638_update_clock_display(void) {
     display_buffer[14] = digit_segments[seconds % 10];
 
     // LED addresses (odd bytes) - bouncing light using persistent state
-    for(i = 0; i < 8; i++) {
+    for (i = 0; i < 8; i++) {
         display_buffer[i*2 + 1] = (i == led_pos) ? 0x01 : 0x00;
     }
 
     // Send all data
     GPIOD->BCR = (1 << TM1638_STB_PIN);
     tm1638_send_byte(TM1638_CMD_ADDRESS);
-    for(i = 0; i < 16; i++) {
+    for (i = 0; i < 16; i++) {
         tm1638_send_byte(display_buffer[i]);
     }
     GPIOD->BSHR = (1 << TM1638_STB_PIN);
@@ -234,10 +243,10 @@ void tm1638_update_clock_display(void) {
 
 void advance_led(void) {
     led_pos += led_dir;
-    if(led_pos >= 7) {
+    if (led_pos >= 7) {
         led_pos = 7;
         led_dir = -1;
-    } else if(led_pos == 0) {
+    } else if (led_pos == 0) {
         led_dir = 1;
     }
 }
@@ -249,31 +258,44 @@ void process_buttons(uint8_t buttons) {
     // SW5 (0x02): minutes +1   SW6 (0x08): brightness +
     // SW7 (0x20): seconds -1   SW8 (0x80): seconds +1
 
-    if(buttons & 0x01) {  // SW1: hours -1
-        if(hours > 0) hours--;
-        else hours = 23;
+    if (buttons & 0x01) {  // SW1: hours -1
+        if (hours > 0) {
+            hours--;
+        } else {
+            hours = 23;
+        }
     }
-    if(buttons & 0x04) {  // SW2: hours +1
+    if (buttons & 0x04) {  // SW2: hours +1
         hours = (hours + 1) % 24;
     }
-    if(buttons & 0x10) {  // SW3: brightness -
-        if(brightness > 0) tm1638_set_brightness(brightness - 1);
+    if (buttons & 0x10) {  // SW3: brightness -
+        if (brightness > 0) {
+            tm1638_set_brightness(brightness - 1);
+        }
     }
-    if(buttons & 0x40) {  // SW4: minutes -1
-        if(minutes > 0) minutes--;
-        else minutes = 59;
+    if (buttons & 0x40) {  // SW4: minutes -1
+        if (minutes > 0) {
+            minutes--;
+        } else {
+            minutes = 59;
+        }
     }
-    if(buttons & 0x02) {  // SW5: minutes +1
+    if (buttons & 0x02) {  // SW5: minutes +1
         minutes = (minutes + 1) % 60;
     }
-    if(buttons & 0x08) {  // SW6: brightness +
-        if(brightness < 7) tm1638_set_brightness(brightness + 1);
+    if (buttons & 0x08) {  // SW6: brightness +
+        if (brightness < 7) {
+            tm1638_set_brightness(brightness + 1);
+        }
     }
-    if(buttons & 0x20) {  // SW7: seconds -1
-        if(seconds > 0) seconds--;
-        else seconds = 59;
+    if (buttons & 0x20) {  // SW7: seconds -1
+        if (seconds > 0) {
+            seconds--;
+        } else {
+            seconds = 59;
+        }
     }
-    if(buttons & 0x80) {  // SW8: seconds +1
+    if (buttons & 0x80) {  // SW8: seconds +1
         seconds = (seconds + 1) % 60;
     }
 }
@@ -288,26 +310,27 @@ int main(void) {
 
     // Main loop
     uint8_t button_poll_counter = 0;
-    while(1) {
-        // Read buttons every 10ms instead of every 1ms to reduce unnecessary I/O
+    while (1) {
+        // Read buttons every 10ms to reduce I/O
         button_poll_counter++;
-        if(button_poll_counter >= 10) {
+        if (button_poll_counter >= 10) {
             button_poll_counter = 0;
             uint8_t buttons = tm1638_read_buttons();
 
             // Process button presses
-            if(buttons != last_buttons) {
-                if(buttons) {
+            if (buttons != last_buttons) {
+                if (buttons) {
                     process_buttons(buttons);
                     tm1638_update_clock_display();
                     button_hold_counter = 0;
                 }
                 last_buttons = buttons;
-            } else if(buttons) {
+            } else if (buttons) {
                 // Button held - repeat action
                 button_hold_counter++;
-                if(button_hold_counter > 50) {  // 500ms delay (50 * 10ms)
-                    if((button_hold_counter % 10) == 0) {  // Repeat every 100ms (10 * 10ms)
+                if (button_hold_counter > 50) {  // 500ms delay (50 * 10ms)
+                    // Repeat every 100ms
+                    if ((button_hold_counter % 10) == 0) {
                         process_buttons(buttons);
                         tm1638_update_clock_display();
                     }
@@ -321,16 +344,16 @@ int main(void) {
         pps_count = 0;
         __enable_irq();
 
-        if(pending) {
-            while(pending--) {
+        if (pending) {
+            while (pending--) {
                 seconds++;
-                if(seconds >= 60) {
+                if (seconds >= 60) {
                     seconds = 0;
                     minutes++;
-                    if(minutes >= 60) {
+                    if (minutes >= 60) {
                         minutes = 0;
                         hours++;
-                        if(hours >= 24) {
+                        if (hours >= 24) {
                             hours = 0;
                         }
                     }

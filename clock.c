@@ -33,6 +33,8 @@ uint8_t last_buttons = 0;
 uint32_t button_hold_counter = 0;
 uint8_t display_buffer[16];
 uint8_t brightness = 2;  // 0-7, where 0 is dimmest
+uint8_t led_pos = 0;     // Current LED position (0-7)
+int8_t led_dir = 1;      // LED direction: 1 = right, -1 = left
 
 // ============= Function Prototypes =============
 void tm1638_send_command(uint8_t cmd);
@@ -41,6 +43,7 @@ void tm1638_send_byte(uint8_t data);
 uint8_t tm1638_read_byte(void);
 void tm1638_update_clock_display(void);
 void tm1638_set_brightness(uint8_t level);
+void advance_led(void);
 
 // 7-segment digit patterns (0-9)
 const uint8_t digit_segments[] = {
@@ -215,19 +218,7 @@ void tm1638_update_clock_display(void) {
     display_buffer[12] = digit_segments[seconds / 10];
     display_buffer[14] = digit_segments[seconds % 10];
 
-    // LED addresses (odd bytes) - bouncing light effect
-    // Create a continuous bouncing pattern: 0->1->...->7->6->...->1->0 (14 step cycle)
-    // Uses total elapsed seconds to continue across minute and hour boundaries
-    uint8_t led_pos;
-    uint32_t total_seconds = (uint32_t)hours * 3600 + minutes * 60 + seconds;
-    uint8_t cycle_pos = total_seconds % 14;
-    if(cycle_pos < 7) {
-        led_pos = cycle_pos;  // Moving right (0->6)
-    } else {
-        led_pos = 14 - cycle_pos;  // Moving left (7->1)
-    }
-
-    // Turn off all LEDs first, then turn on the active one
+    // LED addresses (odd bytes) - bouncing light using persistent state
     for(i = 0; i < 8; i++) {
         display_buffer[i*2 + 1] = (i == led_pos) ? 0x01 : 0x00;
     }
@@ -239,6 +230,16 @@ void tm1638_update_clock_display(void) {
         tm1638_send_byte(display_buffer[i]);
     }
     GPIOD->BSHR = (1 << TM1638_STB_PIN);
+}
+
+void advance_led(void) {
+    led_pos += led_dir;
+    if(led_pos >= 7) {
+        led_pos = 7;
+        led_dir = -1;
+    } else if(led_pos == 0) {
+        led_dir = 1;
+    }
 }
 
 void process_buttons(uint8_t buttons) {
@@ -334,6 +335,7 @@ int main(void) {
                         }
                     }
                 }
+                advance_led();
             }
             tm1638_update_clock_display();
         }

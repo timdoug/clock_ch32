@@ -1,11 +1,11 @@
 #include "ch32fun.h"
 
 /*=============================================================================
- * TM1638 Clock Display - Shows HH:MM:SS time with GPS 1PPS sync
+ * TM1638 Clock Display - Shows HH:MM:SS time with 1PPS sync
  *
  * Hardware connections:
  *   - TM1638 Module: PD0 (CLK), PD3 (DIO), PD2 (STB)
- *   - GPS 1PPS: PC1 (rising edge interrupt)
+ *   - 1PPS: PC1 (rising edge interrupt)
  *   - Button mapping: SW1/2 hours, SW3/6 brightness, SW4/5 minutes, SW7/8 seconds
  *===========================================================================*/
 
@@ -18,7 +18,7 @@
 #define TM1638_CMD_DISPLAY  0x80
 #define TM1638_CMD_ADDRESS  0xC0
 
-// ============= GPS 1PPS Configuration =============
+// ============= 1PPS Configuration =============
 #define PPS_PIN  1  // PC1
 
 // ============= Timing Configuration =============
@@ -73,7 +73,7 @@ void delay_ms(uint32_t ms) {
     }
 }
 
-// GPS 1PPS interrupt handler
+// 1PPS interrupt handler
 void EXTI7_0_IRQHandler(void) __attribute__((interrupt));
 void EXTI7_0_IRQHandler(void) {
     if(EXTI->INTFR & (1 << PPS_PIN)) {
@@ -82,7 +82,7 @@ void EXTI7_0_IRQHandler(void) {
     }
 }
 
-// Initialize GPS 1PPS input with interrupt
+// Initialize 1PPS input with interrupt
 void pps_init(void) {
     // Enable GPIOC and AFIO clocks
     RCC->APB2PCENR |= RCC_APB2Periph_GPIOC | RCC_APB2Periph_AFIO;
